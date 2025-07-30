@@ -1,0 +1,169 @@
+
+import argparse
+import os
+import sys
+import webbrowser
+from dotenv import load_dotenv
+from livekit import rtc
+from livekit import api
+from livekit.agents import AgentSession, Agent, RoomInputOptions, JobProcess, JobContext, cli, WorkerOptions, JobRequest, ChatContext, ChatMessage, StopResponse, RoomIO
+from livekit.agents import llm
+from livekit.plugins import (
+    groq,
+    openai,
+    noise_cancellation,
+    silero
+)
+from livekit.plugins.turn_detector.english import EnglishModel
+from livekit_customizations.agent_config import AgentConfig
+from livekit_customizations.ollama_client import OllamaService
+import threading
+import platform
+
+load_dotenv()
+
+# Optional: import livekit SDK for Python (assume livekit-client is installed)
+# from livekit import rtc
+cfg = AgentConfig()
+
+class Assistant(Agent):
+    def __init__(self, system_prompt) -> None:
+        super().__init__(instructions=system_prompt)
+
+    async def on_user_turn_completed(self, turn_ctx: ChatContext, new_message: ChatMessage) -> None:
+        if not new_message.text_content:
+            # for example, raise StopResponse to stop the agent from generating a reply
+            print("Turn: Discarded (No content)")
+            raise StopResponse()
+        
+    def append_message(self, _role, _text):
+        llm.ChatContext().append(
+            role=_role,
+            text=_text,
+        )
+
+def prewarm_fnc(proc: JobProcess):
+    '''Prewarm function to load models and set up the process userdata.'''
+    print("Prewarming models...")
+    proc.userdata["vad"] = silero.VAD.load(activation_threshold=cfg.get("voice_activity_threshold"))
+    print("Models preloaded!")
+
+
+async def entrypoint(ctx: JobContext):
+
+    # Retrieve preloaded models from process warmup func
+    use_hotkey = f"{os.environ.get('LIVEKIT_PUSH_TO_TALK', '0')}" == "1"
+    preloaded_vad: silero.VAD = ctx.proc.userdata["vad"]
+    print(f"Using hotkey for turn control: {use_hotkey}")
+
+    session = AgentSession(
+        stt=groq.STT(model="whisper-large-v3"),
+        llm=openai.LLM.with_cerebras(model="llama-3.3-70b"),
+        tts=groq.TTS(voice='Fritz-PlayAI'),#),
+        vad=preloaded_vad,
+        turn_detection="manual" if use_hotkey else EnglishModel(),
+    )
+    room_io = RoomIO(session, room=ctx.room)
+    await room_io.start()
+
+    agent = Assistant(
+        system_prompt="""You are a helpful and efficient assistant. Keep your responses concise and to the point - most often 
+        only a few words, unless more are needed. You can go into more detail if the user asks for it, but otherwise
+        keep it concise.
+        """
+    )
+    
+    await session.start(
+        room=ctx.room,
+        agent=agent,
+        room_input_options=RoomInputOptions(
+            noise_cancellation=noise_cancellation.BVC(), 
+        ),
+    )
+
+    # disable input audio at the start
+    session.input.set_audio_enabled(False)
+
+    # Register RPC methods for handling user turns (ONLY if user chooses manual turn control)
+    if use_hotkey:
+
+        @ctx.room.local_participant.register_rpc_method("start_turn")
+        async def start_turn(data: rtc.RpcInvocationData):
+            session.interrupt()
+            session.clear_user_turn()
+
+            # listen to the caller if multi-user
+            room_io.set_participant(data.caller_identity)
+            session.input.set_audio_enabled(True)
+
+        @ctx.room.local_participant.register_rpc_method("end_turn")
+        async def end_turn(data: rtc.RpcInvocationData):
+            session.input.set_audio_enabled(False)
+            session.commit_user_turn(
+                # the timeout for the final transcript to be received after committing the user turn
+                # increase this value if the STT is slow to respond
+                transcript_timeout=10.0,
+            )
+
+        @ctx.room.local_participant.register_rpc_method("cancel_turn")
+        async def cancel_turn(data: rtc.RpcInvocationData):
+            session.input.set_audio_enabled(False)
+            session.clear_user_turn()
+    
+
+def get_access_token(identity: str, room_name: str) -> api.AccessToken:
+    token = api.AccessToken(os.getenv('LIVEKIT_API_KEY'), os.getenv('LIVEKIT_API_SECRET')) \
+        .with_identity(f"{identity}-1") \
+        .with_name(identity) \
+        .with_grants(api.VideoGrants(
+            room_join=True,
+            room=room_name,
+            can_publish=True,
+            can_subscribe=True,
+            can_publish_data=True,
+            can_update_own_metadata=True
+        )).to_jwt()
+    return token
+
+
+async def handle_request(request: JobRequest) -> None:
+    await request.accept(
+        identity="ptt-agent",
+        # this attribute communicates to frontend that we support PTT
+        attributes={"push-to-talk": f"{os.environ.get('LIVEKIT_PUSH_TO_TALK', 0)}"},
+    )
+
+
+if __name__ == "__main__":
+
+    def open_meeting_link(LIVEKIT_URL, LIVEKIT_USER_TOKEN):
+        webbrowser.open(f"https://meet.livekit.io/custom?liveKitUrl={LIVEKIT_URL}&token={LIVEKIT_USER_TOKEN}")
+
+    def open_client_ui():
+        webbrowser.open("http://localhost:3000")
+
+    # Parse command line args
+    parser = argparse.ArgumentParser(description="Run the LiveKit AI Server.")
+    parser.add_argument("-u", "--user", help="The user name for the worker connection in dev or prod mode")
+    parser.add_argument("-r", "--room", help="The name of the room to connect to for dev or prod mode")
+    args, livekit_args = parser.parse_known_args()
+
+    # Open meeting if running worker for testing
+    if 'dev' in livekit_args:
+
+        if not args.user or not args.room:
+            raise ValueError("Username AND room must be provided in dev mode.")
+        else:
+            token = get_access_token(args.user, args.room)
+            with open('livekit_user.token', 'w') as f:
+                f.write(token)
+            print(f"Connecting to room \"{args.room}\" as {args.user}...")
+            open_meeting_link(os.getenv('LIVEKIT_URL'), token)
+            open_client_ui()
+            
+    sys.argv[1:] = livekit_args
+    cli.run_app(opts=WorkerOptions(
+        entrypoint_fnc=entrypoint,
+        request_fnc=handle_request,
+        prewarm_fnc=prewarm_fnc
+    ))

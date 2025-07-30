@@ -1,0 +1,1 @@
+git filter-branch --tree-filter "sed -E 's/^(export [^=]+=).*/\1************/' run.sh" --tag-name-filter cat --all

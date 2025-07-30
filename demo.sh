@@ -1,0 +1,1 @@
+./run.sh dev --room demo_room2 --user Satan_666 --hotkey --ui $@

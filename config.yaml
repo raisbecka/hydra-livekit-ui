@@ -1,0 +1,4 @@
+keep_alive: 15
+host_url: http://localhost:11434/v1/
+model_name: socialnetwooky/llama3.2-abliterated:3b_q4 #llama3.2:3b
+voice_activity_threshold: 0.5

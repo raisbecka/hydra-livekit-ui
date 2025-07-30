@@ -1,0 +1,76 @@
+# Exclude all folders starting with a dot, except .gitignore itself
+.*
+!.gitignore
+
+# Exclude js client directory
+js_client/
+
+# Exclude models/ and all its contents
+models/
+
+# Exclude KMS/ and all its contents
+KMS/
+
+# Exclude all __pycache__ directories
+__pycache__/
+**/__pycache__/
+
+# Exclude .env in the root directory
+.env
+
+# Exclude any files ending in .token
+*.token
+
+# Exclude node_modules/ directories anywhere
+node_modules/
+**/node_modules/
+
+# React.js and Next.js typical ignores
+.next/
+out/
+build/
+dist/
+coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.eslintcache
+.vscode/
+*.log
+
+# Python typical ignores
+*.pyc
+*.pyo
+*.pyd
+*.pdm.toml
+*.pdm.lock
+*.mypy_cache/
+*.pytest_cache/
+.venv/
+venv/
+ENV/
+env/
+*.egg-info/
+*.egg
+pip-log.txt
+pip-delete-this-directory.txt
+
+# macOS and system files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Icon?
+Desktop.ini
+
+# IDE/editor folders
+.idea/
+*.sublime-workspace
+*.sublime-project
+
+# Miscellaneous
+*.swp
+*.bak
+*.tmp
+*.orig
+*.rej
