@@ -1,3 +1,3 @@
-cd js_client/agent-starter-react
-pnpm build
-cd ../..
+docker build -t livekit-agent-worker .
+docker rm -f lk-agent
+docker run --name lk-agent livekit-agent-worker

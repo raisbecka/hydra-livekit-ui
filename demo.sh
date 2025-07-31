@@ -1,1 +1,1 @@
-./run.sh dev --room demo_room2 --user Satan_666 --hotkey --ui $@
+./run.sh dev --room Drewmans_Dungeon --user ptt-agent-client --hotkey --ui $@

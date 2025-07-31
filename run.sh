@@ -1,4 +1,5 @@
-source .env
+#!/bin/bash
+set -a && source .env && set +a
 
 # DEFINE FLAGS YOU WANT TO HANDLE IN SCRIPT
 bsh_args=("--hotkey" "--ui")
@@ -66,8 +67,8 @@ done
 
 # === INIT LIVEKIT SERVER ===
 echo "Running Python script with args: ${py_args[@]}"
-py -3.11 main.py "${py_args[@]}"
+python3.11 main.py "${py_args[@]}"
 
 # Wait for all background processes to finish
-echo "Waiting for all background processes to finish..."
-wait "${PIDs[@]}"
+#echo "Waiting for all background processes to finish..."
+#wait "${PIDs[@]}"
