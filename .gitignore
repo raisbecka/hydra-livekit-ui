@@ -1,5 +1,6 @@
 # Exclude all folders starting with a dot, except .gitignore itself
 .*
+!.github/
 !.gitignore
 
 # Exclude js client directory

@@ -1,0 +1,20 @@
+name: Pull and build on main update
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    steps:
+      - name: Pull latest code and deploy
+        run: |
+          echo "Pulling latest code from main branch..."
+          cd "/home/raisbecka/Projects/AI_Server/voice-assist_agent"
+          git stash 
+          git pull
+          echo "Building the project..."
+          ./rebuild.sh
+          echo "Deployment complete."
