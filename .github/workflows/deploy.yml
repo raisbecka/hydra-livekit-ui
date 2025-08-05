@@ -16,5 +16,6 @@ jobs:
           git stash 
           git pull
           echo "Building the project..."
+          sudo chmod +x rebuild.sh
           ./rebuild.sh
           echo "Deployment complete."
