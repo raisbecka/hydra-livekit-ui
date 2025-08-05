@@ -38,7 +38,7 @@ class Assistant(Agent):
         model_settings: ModelSettings
     ) -> AsyncIterable[rtc.AudioFrame]:
 
-        async def one_shot_text():
+        async def one_shot_text(text):
             full_text = ""
             async for chunk in text:
                 full_text += chunk
@@ -46,7 +46,7 @@ class Assistant(Agent):
 
         async for frame in Agent.default.tts_node(
             self,
-            one_shot_text(),
+            one_shot_text(text),
             model_settings
         ):
             yield frame
