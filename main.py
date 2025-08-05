@@ -1,10 +1,12 @@
 
 import argparse
+from typing import AsyncIterable
 import os
 import sys
 import webbrowser
 from dotenv import load_dotenv
 from livekit import rtc
+from livekit.agents.voice import ModelSettings
 from livekit import api
 from livekit.agents import AgentSession, Agent, RoomInputOptions, JobProcess, JobContext, cli, WorkerOptions, JobRequest, ChatContext, ChatMessage, StopResponse, RoomIO
 from livekit.agents import llm
@@ -29,6 +31,25 @@ cfg = AgentConfig()
 class Assistant(Agent):
     def __init__(self, system_prompt) -> None:
         super().__init__(instructions=system_prompt)
+
+    async def tts_node(
+        self,
+        text: AsyncIterable[str],
+        model_settings: ModelSettings
+    ) -> AsyncIterable[rtc.AudioFrame]:
+
+        async def one_shot_text():
+            full_text = ""
+            async for chunk in text:
+                full_text += chunk
+            yield full_text
+
+        async for frame in Agent.default.tts_node(
+            self,
+            one_shot_text(),
+            model_settings
+        ):
+            yield frame
 
     async def on_user_turn_completed(self, turn_ctx: ChatContext, new_message: ChatMessage) -> None:
         if not new_message.text_content:
