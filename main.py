@@ -81,7 +81,7 @@ async def entrypoint(ctx: JobContext):
 
     session = AgentSession(
         stt=groq.STT(model="whisper-large-v3"),
-        llm=openai.LLM.with_cerebras(model="llama-3.3-70b", temperature=0.95, max_tokens=1024),
+        llm=openai.LLM.with_cerebras(model="llama-3.3-70b", temperature=0.95),
         tts=groq.TTS(voice='Fritz-PlayAI'),#),
         vad=preloaded_vad,
         turn_detection="manual" if use_hotkey else EnglishModel(),
