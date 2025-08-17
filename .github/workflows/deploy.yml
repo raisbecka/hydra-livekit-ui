@@ -20,6 +20,7 @@ jobs:
         if: github.ref_name == 'main'
         run: |
           echo "Setting active branch to main..."
+          cd "/home/raisbecka/Projects/AI_Server/voice-assist_agent"
           git checkout main
           echo "Building the project..."
           sudo chmod +x rebuild.sh
@@ -30,7 +31,7 @@ jobs:
         if: github.ref_name != 'main'
         run: |
           echo "Setting active branch to ${{ github.ref_name }}..."
-          git stash
+          cd "/home/raisbecka/Projects/AI_Server/voice-assist_agent"
           git checkout ${{ github.ref_name }}
           echo "Building the project..."
           sudo chmod +x rebuild.sh
