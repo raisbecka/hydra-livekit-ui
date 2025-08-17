@@ -75,16 +75,14 @@ def prewarm_fnc(proc: JobProcess):
 async def entrypoint(ctx: JobContext):
 
     # Retrieve preloaded models from process warmup func
-    use_hotkey = f"{os.environ.get('LIVEKIT_PUSH_TO_TALK', '0')}" == "1"
     preloaded_vad: silero.VAD = ctx.proc.userdata["vad"]
-    print(f"Using hotkey for turn control: {use_hotkey}")
 
     session = AgentSession(
         stt=groq.STT(model="whisper-large-v3"),
-        llm=openai.LLM.with_cerebras(model="llama-3.3-70b", temperature=0.95),
+        llm=openai.LLM.with_cerebras(model="llama-3.3-70b", temperature=1.2),
         tts=groq.TTS(voice='Fritz-PlayAI'),#),
         vad=preloaded_vad,
-        turn_detection="manual" if use_hotkey else EnglishModel(),
+        turn_detection="manual",
     )
     room_io = RoomIO(session, room=ctx.room)
     await room_io.start()
@@ -120,31 +118,38 @@ async def entrypoint(ctx: JobContext):
     # disable input audio at the start
     session.input.set_audio_enabled(False)
 
-    # Register RPC methods for handling user turns (ONLY if user chooses manual turn control)
-    if use_hotkey:
 
-        @ctx.room.local_participant.register_rpc_method("start_turn")
-        async def start_turn(data: rtc.RpcInvocationData):
-            session.interrupt()
-            session.clear_user_turn()
+    @ctx.room.local_participant.register_rpc_method("start_turn")
+    async def start_turn(data: rtc.RpcInvocationData):
+        session.interrupt()
+        session.clear_user_turn()
 
-            # listen to the caller if multi-user
-            room_io.set_participant(data.caller_identity)
-            session.input.set_audio_enabled(True)
+        # listen to the caller if multi-user
+        room_io.set_participant(data.caller_identity)
+        session.input.set_audio_enabled(True)
 
-        @ctx.room.local_participant.register_rpc_method("end_turn")
-        async def end_turn(data: rtc.RpcInvocationData):
-            session.input.set_audio_enabled(False)
-            session.commit_user_turn(
-                # the timeout for the final transcript to be received after committing the user turn
-                # increase this value if the STT is slow to respond
-                transcript_timeout=10.0,
-            )
+    @ctx.room.local_participant.register_rpc_method("end_turn")
+    async def end_turn(data: rtc.RpcInvocationData):
+        session.input.set_audio_enabled(False)
+        session.commit_user_turn(
+            # the timeout for the final transcript to be received after committing the user turn
+            # increase this value if the STT is slow to respond
+            transcript_timeout=10.0,
+        )
 
-        @ctx.room.local_participant.register_rpc_method("cancel_turn")
-        async def cancel_turn(data: rtc.RpcInvocationData):
-            session.input.set_audio_enabled(False)
-            session.clear_user_turn()
+    @ctx.room.local_participant.register_rpc_method("cancel_turn")
+    async def cancel_turn(data: rtc.RpcInvocationData):
+        session.input.set_audio_enabled(False)
+        session.clear_user_turn()
+
+    @ctx.room.local_participant.register_rpc_method("make_call")
+    async def make_call(data: rtc.RpcInvocationData):
+        session.input.set_audio_enabled(False)
+        session.commit_user_turn(
+            # the timeout for the final transcript to be received after committing the user turn
+            # increase this value if the STT is slow to respond
+            transcript_timeout=10.0,
+        )
     
 
 def get_access_token(identity: str, room_name: str) -> api.AccessToken:
