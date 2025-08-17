@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - mixed_turn_detection
 
 jobs:
   deploy:
