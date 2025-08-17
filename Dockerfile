@@ -13,7 +13,6 @@ RUN apt-get update && \
 
 # Install required Python modules
 RUN pip install --no-cache-dir python-dotenv numpy ollama faster-whisper huggingface_hub pyyaml
-#RUN pip install torch torchaudio
 RUN pip install "livekit-agents[openai,silero,groq,turn-detector,noise_cancellation]~=1.0"
 RUN pip install livekit-plugins-noise-cancellation
 
@@ -21,7 +20,7 @@ COPY run.sh .
 COPY .env .
 COPY main.py .
 COPY config.yaml .
-ADD livekit_customizations ./livekit_customizations
+ADD lib ./lib
 # Add any other files your script needs here
 
 # Make sure run.sh is executable
