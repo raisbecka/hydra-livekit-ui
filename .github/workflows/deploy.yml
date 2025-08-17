@@ -14,8 +14,24 @@ jobs:
         run: |
           echo "Pulling latest code from main branch..."
           cd "/home/raisbecka/Projects/AI_Server/voice-assist_agent"
-          git stash 
-          git pull
+          git pull origin ${{ github.ref_name }}
+
+      - name: Deploy main branch 
+        if: github.ref_name == 'main'
+        run: |
+          echo "Setting active branch to main..."
+          git checkout main
+          echo "Building the project..."
+          sudo chmod +x rebuild.sh
+          ./rebuild.sh
+          echo "Deployment complete."
+
+      - name: Deploy alternate branch 
+        if: github.ref_name != 'main'
+        run: |
+          echo "Setting active branch to ${{ github.ref_name }}..."
+          git stash
+          git checkout ${{ github.ref_name }}
           echo "Building the project..."
           sudo chmod +x rebuild.sh
           ./rebuild.sh
