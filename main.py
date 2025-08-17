@@ -1,15 +1,6 @@
-
-import argparse
-from typing import AsyncIterable
-import os
-import sys
-import webbrowser
-from dotenv import load_dotenv
 from livekit import rtc
-from livekit.agents.voice import ModelSettings
 from livekit import api
-from livekit.agents import AgentSession, Agent, RoomInputOptions, JobProcess, JobContext, cli, WorkerOptions, JobRequest, ChatContext, ChatMessage, StopResponse, RoomIO
-from livekit.agents import llm
+from livekit.agents import AgentSession, RoomInputOptions, JobProcess, JobContext, cli, WorkerOptions, JobRequest, RoomIO
 from livekit.plugins import (
     groq,
     openai,
@@ -17,61 +8,23 @@ from livekit.plugins import (
     silero
 )
 from livekit.plugins.turn_detector.english import EnglishModel
-from livekit_customizations.agent_config import AgentConfig
-from livekit_customizations.ollama_client import OllamaService
-import threading
-import platform
+from lib.assistant import Assistant
+import argparse
+import os
+import sys
+import webbrowser
+from dotenv import load_dotenv
 
 load_dotenv()
 
-# Optional: import livekit SDK for Python (assume livekit-client is installed)
-# from livekit import rtc
-cfg = AgentConfig()
-
-class Assistant(Agent):
-    def __init__(self, system_prompt) -> None:
-        super().__init__(instructions=system_prompt)
-
-    # Overrides the TTS node to accumulate all text chunks prior to speech synthesis
-    # Cerebras is so fast it doesn't need chunking, and this saves on rate limits
-    async def tts_node(
-        self,
-        text: AsyncIterable[str],
-        model_settings: ModelSettings
-    ) -> AsyncIterable[rtc.AudioFrame]:
-
-        async def one_shot_text(text):
-            full_text = ""
-            async for chunk in text:
-                full_text += chunk
-            yield full_text
-
-        async for frame in Agent.default.tts_node(
-            self,
-            one_shot_text(text),
-            model_settings
-        ):
-            yield frame
-
-    async def on_user_turn_completed(self, turn_ctx: ChatContext, new_message: ChatMessage) -> None:
-        if not new_message.text_content:
-            # for example, raise StopResponse to stop the agent from generating a reply
-            print("Turn: Discarded (No content)")
-            raise StopResponse()
-        
-    def append_message(self, _role, _text):
-        llm.ChatContext().append(
-            role=_role,
-            text=_text,
-        )
-
+# Used to preload models for the worker process
 def prewarm_fnc(proc: JobProcess):
     '''Prewarm function to load models and set up the process userdata.'''
     print("Prewarming models...")
-    proc.userdata["vad"] = silero.VAD.load(activation_threshold=cfg.get("voice_activity_threshold"))
+    proc.userdata["vad"] = silero.VAD.load(activation_threshold=0.7)
     print("Models preloaded!")
 
-
+# Main entrypoint for agent/worker
 async def entrypoint(ctx: JobContext):
 
     # Retrieve preloaded models from process warmup func
@@ -82,7 +35,7 @@ async def entrypoint(ctx: JobContext):
         llm=openai.LLM.with_cerebras(model="llama-3.3-70b", temperature=1.2),
         tts=groq.TTS(voice='Fritz-PlayAI'),#),
         vad=preloaded_vad,
-        turn_detection="manual",
+        turn_detection=EnglishModel(),
     )
     room_io = RoomIO(session, room=ctx.room)
     await room_io.start()
@@ -116,24 +69,20 @@ async def entrypoint(ctx: JobContext):
     )
 
     # disable input audio at the start
-    session.input.set_audio_enabled(False)
-
+    # session.input.set_audio_enabled(False)
 
     @ctx.room.local_participant.register_rpc_method("start_turn")
     async def start_turn(data: rtc.RpcInvocationData):
         session.interrupt()
         session.clear_user_turn()
-
-        # listen to the caller if multi-user
-        room_io.set_participant(data.caller_identity)
-        session.input.set_audio_enabled(True)
+        preloaded_vad.update_options(min_silence_duration=30) # Allow up to 30 seconds of silence while PTT is activated
+        # session.input.set_audio_enabled(True)
 
     @ctx.room.local_participant.register_rpc_method("end_turn")
     async def end_turn(data: rtc.RpcInvocationData):
-        session.input.set_audio_enabled(False)
+        # session.input.set_audio_enabled(False)
+        preloaded_vad.update_options(min_silence_duration=0.5)
         session.commit_user_turn(
-            # the timeout for the final transcript to be received after committing the user turn
-            # increase this value if the STT is slow to respond
             transcript_timeout=10.0,
         )
 
@@ -144,12 +93,7 @@ async def entrypoint(ctx: JobContext):
 
     @ctx.room.local_participant.register_rpc_method("make_call")
     async def make_call(data: rtc.RpcInvocationData):
-        session.input.set_audio_enabled(False)
-        session.commit_user_turn(
-            # the timeout for the final transcript to be received after committing the user turn
-            # increase this value if the STT is slow to respond
-            transcript_timeout=10.0,
-        )
+        print("making call to "+data.payload.get("phone_number", "UNSPECIFIED_NUMBER")+ " ...")
     
 
 def get_access_token(identity: str, room_name: str) -> api.AccessToken:
