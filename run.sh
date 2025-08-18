@@ -30,9 +30,6 @@ trap cleanup EXIT
 process_bsh_arg() {
     local arg="$1"
     case "$arg" in
-        --hotkey)
-            echo "Hotkey mode enabled."
-            export LIVEKIT_PUSH_TO_TALK=1
             ;;
         --ui)
             echo "Launching Next.js UI..."
@@ -68,7 +65,3 @@ done
 # === INIT LIVEKIT SERVER ===
 echo "Running Python script with args: ${py_args[@]}"
 python3.11 main.py "${py_args[@]}"
-
-# Wait for all background processes to finish
-#echo "Waiting for all background processes to finish..."
-#wait "${PIDs[@]}"

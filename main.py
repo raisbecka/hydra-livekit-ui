@@ -69,9 +69,7 @@ async def entrypoint(ctx: JobContext):
 
 async def handle_request(request: JobRequest) -> None:
     await request.accept(
-        identity="ptt-agent",
-        # this attribute communicates to frontend that we support PTT
-        attributes={"push-to-talk": f"{os.environ.get('LIVEKIT_PUSH_TO_TALK', 0)}"},
+        identity="ptt-agent"
     )
 
 # Used to preload models for the worker process
