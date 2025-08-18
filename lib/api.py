@@ -29,7 +29,8 @@ async def make_phone_call(number: str, room: str = "Drewmans-Dungeon", identity:
         participant_identity = "phone-participant",
         participant_name = "Phone Participant",
         krisp_enabled = True,
-        wait_until_answered = False
+        wait_until_answered = False,
+        play_dialtone = True
     )
     
     try:
