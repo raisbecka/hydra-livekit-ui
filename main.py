@@ -74,6 +74,13 @@ async def handle_request(request: JobRequest) -> None:
         attributes={"push-to-talk": f"{os.environ.get('LIVEKIT_PUSH_TO_TALK', 0)}"},
     )
 
+# Used to preload models for the worker process
+def prewarm_fnc(proc: JobProcess):
+    '''Prewarm function to load models and set up the process userdata.'''
+    print("Prewarming models...")
+    proc.userdata["vad"] = silero.VAD.load(activation_threshold=0.7)
+    print("Models preloaded!")
+
 if __name__ == "__main__":
 
     # Parse command line args
@@ -96,13 +103,6 @@ if __name__ == "__main__":
                     f.write(token)
                 print(f"Connecting to room \"{args.room}\" as {args.user}...")
                 open_client_ui(os.getenv('LIVEKIT_URL'), token)
-    
-    # Used to preload models for the worker process
-    def prewarm_fnc(proc: JobProcess):
-        '''Prewarm function to load models and set up the process userdata.'''
-        print("Prewarming models...")
-        proc.userdata["vad"] = silero.VAD.load(activation_threshold=0.7)
-        print("Models preloaded!")
     
     # Init livekit
     sys.argv[1:] = livekit_args
