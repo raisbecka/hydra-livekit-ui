@@ -21,13 +21,13 @@ COPY .env .
 COPY main.py .
 COPY config.yaml .
 ADD lib ./lib
+ADD util ./util
 # Add any other files your script needs here
 
 # Make sure run.sh is executable
 RUN chmod +x run.sh
 
 # Expose any ports your server uses (optional, e.g., 8000)
-# EXPOSE 8000
 RUN python3.11 main.py download-files
 
 # Set the entrypoint to run the demo server with hotkey

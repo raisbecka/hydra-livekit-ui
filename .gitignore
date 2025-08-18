@@ -5,6 +5,7 @@
 
 # Exclude js client directory
 js_client/
+web/
 
 # Exclude models/ and all its contents
 models/

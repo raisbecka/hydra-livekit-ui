@@ -1,4 +1,4 @@
-from livekit import rtc
+
 from livekit import api
 from livekit.agents import AgentSession, RoomInputOptions, JobProcess, JobContext, cli, WorkerOptions, JobRequest, RoomIO
 from livekit.plugins import (
@@ -9,6 +9,9 @@ from livekit.plugins import (
 )
 from livekit.plugins.turn_detector.english import EnglishModel
 from lib.assistant import Assistant
+from lib.rpc_methods import bind_rpc_methods
+from lib.api import get_access_token
+from util.browser import open_client_ui, open_meeting_link
 import argparse
 import os
 import sys
@@ -16,13 +19,6 @@ import webbrowser
 from dotenv import load_dotenv
 
 load_dotenv()
-
-# Used to preload models for the worker process
-def prewarm_fnc(proc: JobProcess):
-    '''Prewarm function to load models and set up the process userdata.'''
-    print("Prewarming models...")
-    proc.userdata["vad"] = silero.VAD.load(activation_threshold=0.7)
-    print("Models preloaded!")
 
 # Main entrypoint for agent/worker
 async def entrypoint(ctx: JobContext):
@@ -60,56 +56,16 @@ async def entrypoint(ctx: JobContext):
     keep it concise.
     """
     
+    # Handles binding of various RPC method calls
+    bind_rpc_methods(ctx, session)
+    
     await session.start(
         room=ctx.room,
         agent=agent,
         room_input_options=RoomInputOptions(
             noise_cancellation=noise_cancellation.BVC(), 
         ),
-    )
-
-    # disable input audio at the start
-    # session.input.set_audio_enabled(False)
-
-    @ctx.room.local_participant.register_rpc_method("start_turn")
-    async def start_turn(data: rtc.RpcInvocationData):
-        session.interrupt()
-        session.clear_user_turn()
-        preloaded_vad.update_options(min_silence_duration=30) # Allow up to 30 seconds of silence while PTT is activated
-        # session.input.set_audio_enabled(True)
-
-    @ctx.room.local_participant.register_rpc_method("end_turn")
-    async def end_turn(data: rtc.RpcInvocationData):
-        # session.input.set_audio_enabled(False)
-        preloaded_vad.update_options(min_silence_duration=0.5)
-        session.commit_user_turn(
-            transcript_timeout=10.0,
-        )
-
-    @ctx.room.local_participant.register_rpc_method("cancel_turn")
-    async def cancel_turn(data: rtc.RpcInvocationData):
-        session.input.set_audio_enabled(False)
-        session.clear_user_turn()
-
-    @ctx.room.local_participant.register_rpc_method("make_call")
-    async def make_call(data: rtc.RpcInvocationData):
-        print("making call to "+data.payload.get("phone_number", "UNSPECIFIED_NUMBER")+ " ...")
-    
-
-def get_access_token(identity: str, room_name: str) -> api.AccessToken:
-    token = api.AccessToken(os.getenv('LIVEKIT_API_KEY'), os.getenv('LIVEKIT_API_SECRET')) \
-        .with_identity(f"{identity}-1") \
-        .with_name(identity) \
-        .with_grants(api.VideoGrants(
-            room_join=True,
-            room=room_name,
-            can_publish=True,
-            can_subscribe=True,
-            can_publish_data=True,
-            can_update_own_metadata=True
-        )).to_jwt()
-    return token
-
+    )    
 
 async def handle_request(request: JobRequest) -> None:
     await request.accept(
@@ -118,14 +74,7 @@ async def handle_request(request: JobRequest) -> None:
         attributes={"push-to-talk": f"{os.environ.get('LIVEKIT_PUSH_TO_TALK', 0)}"},
     )
 
-
 if __name__ == "__main__":
-
-    def open_meeting_link(LIVEKIT_URL, LIVEKIT_USER_TOKEN):
-        webbrowser.open(f"https://meet.livekit.io/custom?liveKitUrl={LIVEKIT_URL}&token={LIVEKIT_USER_TOKEN}")
-
-    def open_client_ui(LIVEKIT_URL, LIVEKIT_USER_TOKEN):
-        webbrowser.open(f"http://localhost:3000")
 
     # Parse command line args
     parser = argparse.ArgumentParser(description="Run the LiveKit AI Server.")
@@ -147,6 +96,13 @@ if __name__ == "__main__":
                     f.write(token)
                 print(f"Connecting to room \"{args.room}\" as {args.user}...")
                 open_client_ui(os.getenv('LIVEKIT_URL'), token)
+    
+    # Used to preload models for the worker process
+    def prewarm_fnc(proc: JobProcess):
+        '''Prewarm function to load models and set up the process userdata.'''
+        print("Prewarming models...")
+        proc.userdata["vad"] = silero.VAD.load(activation_threshold=0.7)
+        print("Models preloaded!")
     
     # Init livekit
     sys.argv[1:] = livekit_args
